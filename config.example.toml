@@ -1,0 +1,29 @@
+# Your own settings for this copy of Outtakes.
+#
+#   cp config.example.toml config.toml
+#
+# Then edit config.toml. Git ignores that file, so it stays on your Mac.
+# Every setting is optional; the values below are the defaults.
+
+# AI provider for `analyze`. Any OpenAI-style chat completions address that
+# accepts images and JSON schemas should work.
+api_url = "https://gw.lunaroute.com/v1/chat/completions"
+model = "deepseek-4.1-flash"
+
+# The NAME of the environment variable that holds your key, not the key itself.
+api_key_env = "LUNAROUTE_API_KEY"
+
+# Photos taken within this many seconds of each other are compared as one moment.
+burst_gap_seconds = 30
+
+# `videos` collects videos of at least this size.
+min_video_mb = 250
+
+# The Photos album that collects items with a checked copy, ready for you to delete.
+review_album = "Cull review"
+
+# Where copies of your originals go. Point this at another drive to free up space on the Mac.
+archive_folder = "~/Pictures/Outtakes Archive"
+
+# Where review pages and thumbnails go. The default is the runs folder next to outtakes.py.
+# runs_folder = "~/outtakes/runs"

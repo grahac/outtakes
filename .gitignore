@@ -1,0 +1,10 @@
+# Ignore everything except the files that are meant to be public.
+# config.toml and runs/ (thumbnails of your photos) must never be committed.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/SKILL.md
+!/config.example.toml
+!/outtakes.py
+!/review_template.html

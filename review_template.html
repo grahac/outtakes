@@ -1,0 +1,192 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Outtakes review</title>
+<style>
+  :root { color-scheme: light dark; --keep: seagreen; --cull: crimson; --bar: 52px; }
+  body { font: 14px system-ui; margin: 0; background: Canvas; color: CanvasText; }
+  button { font: inherit; padding: 4px 10px; cursor: pointer; border-radius: 6px; }
+  button.primary { font-weight: 600; padding: 6px 16px; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; align-items: center;
+           padding: 10px 16px; background: Canvas; border-bottom: 1px solid GrayText; }
+  header b { font-size: 16px; }
+  header span { flex: 1; }
+  main { padding: 0 16px 80px; }
+  h2 { margin: 28px 0 4px; }
+  section { margin: 18px 0; padding-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, GrayText 30%, transparent); }
+  section h3 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 12px; align-items: center; }
+  section h3 small { font-weight: normal; color: GrayText; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  .group { display: flex; gap: 6px; padding: 4px; border-radius: 8px; background: color-mix(in srgb, GrayText 12%, transparent); }
+  figure { margin: 0; width: 170px; position: relative; cursor: zoom-in; }
+  figure img { width: 100%; height: 128px; object-fit: cover; display: block; border-radius: 6px;
+               outline: 4px solid var(--keep); outline-offset: -4px; }
+  figure.cull img { outline-color: var(--cull); opacity: .45; }
+  .toggle { position: absolute; bottom: 6px; right: 6px; padding: 0 6px; font-size: 12px; }
+  .tag { position: absolute; top: 6px; left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px;
+         font-weight: 600; color: white; background: var(--cull); }
+
+  #compare { position: fixed; inset: 0; z-index: 5; display: none; flex-direction: column;
+             background: black; color: white; }
+  #compare.open { display: flex; }
+  #bar { height: var(--bar); display: flex; gap: 10px; align-items: center; padding: 0 14px; flex: none; }
+  #bar span { flex: 1; color: silver; }
+  #grid { flex: 1; display: grid; gap: 8px; padding: 0 8px 8px; min-height: 0; }
+  .cell { position: relative; min-height: 0; display: flex; flex-direction: column; border-radius: 8px;
+          border: 4px solid var(--keep); background: black; overflow: hidden; cursor: zoom-in; }
+  .cell.cull { border-color: var(--cull); }
+  .cell.cull img { opacity: .4; }
+  .cell.focus { box-shadow: 0 0 0 3px white; }
+  .cell img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+  .cell footer { flex: none; display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-size: 12px; background: #000a; }
+  .cell footer span { flex: 1; color: silver; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #compare.solo #grid { display: none; }
+  #solo { display: none; flex: 1; min-height: 0; padding: 0 8px 8px; }
+  #compare.solo #solo { display: flex; }
+  #solo .cell { flex: 1; cursor: zoom-out; }
+</style>
+<header>
+  <b>Outtakes review</b>
+  <span id="counts"></span>
+  <button id="export" class="primary">Export decisions</button>
+</header>
+<main id="main"></main>
+<div id="compare">
+  <div id="bar">
+    <button id="prev">◀ Previous</button>
+    <button id="next" class="primary">Next ▶</button>
+    <button id="keepall">Keep all</button>
+    <span id="where"></span>
+    <button id="close">Close (Esc)</button>
+  </div>
+  <div id="grid"></div>
+  <div id="solo"></div>
+</div>
+<script>
+const DATA = /*DATA*/;
+const KEY = "outtakes-edits:" + DATA.run;
+const edits = JSON.parse(localStorage.getItem(KEY) || "{}");   // only the photos you changed, so new model picks still show
+const keep = {}, figures = {};
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const src = p => `thumbs/${p.uuid}.jpg`;
+const when = p => p.date.slice(0, 16).replace("T", " ");
+
+// Every block is something you compare in one screen: a burst (its groups side by side, then its junk),
+// or a page of standalone junk of one kind.
+const blocks = [];
+DATA.moments.forEach(m => {
+  const photos = [];
+  m.groups.forEach((g, gi) => g.photos.forEach((p, rank) =>
+    photos.push({ ...p, caption: m.groups.length > 1 ? `group ${gi + 1}${rank === 0 ? " · best" : ""}` : (rank === 0 ? "best" : ""), group: gi })));
+  m.junk.forEach(p => photos.push({ ...p, caption: p.category, group: -1 }));
+  blocks.push({ title: `${when(photos[0])} · ${photos.length} photos`, photos });
+});
+const firstJunk = blocks.length;
+const byCategory = {};
+DATA.junk.forEach(p => (byCategory[p.category] ||= []).push(p));
+for (const [category, photos] of Object.entries(byCategory))
+  for (let i = 0; i < photos.length; i += 12)
+    blocks.push({ title: `${category} · ${i + 1}–${Math.min(i + 12, photos.length)} of ${photos.length}`,
+                  photos: photos.slice(i, i + 12).map(p => ({ ...p, caption: p.category, group: -1 })) });
+blocks.flatMap(b => b.photos).forEach(p => keep[p.uuid] = p.uuid in edits ? edits[p.uuid] : p.keep);
+
+function set(uuids, value) { uuids.forEach(u => keep[u] = edits[u] = value); paint(); }
+function paint() {
+  for (const [uuid, figs] of Object.entries(figures)) figs.forEach(f => {
+    f.classList.toggle("cull", !keep[uuid]);
+    f.querySelector(".toggle").textContent = keep[uuid] ? "Keep ✓" : "Cull ✕";
+  });
+  const culls = Object.values(keep).filter(k => !k).length;
+  document.getElementById("counts").textContent =
+    `${DATA.scanned} photos scanned · ${firstJunk} moments to compare · ${DATA.junk.length} standalone junk · culling ${culls}`;
+  localStorage.setItem(KEY, JSON.stringify(edits));
+  if (view) drawCompare();
+}
+function toggleButton(p) {
+  const b = el("button", "", "toggle");
+  b.title = "Switch between keep and cull";
+  b.onclick = e => { e.stopPropagation(); set([p.uuid], !keep[p.uuid]); };
+  return b;
+}
+
+// Overview: one row per block. Clicking a photo opens the comparison; the small button keeps or culls.
+const main = document.getElementById("main");
+blocks.forEach((b, bi) => {
+  if (bi === 0) main.append(el("h2", `Moments (${firstJunk})`));
+  if (bi === firstJunk) main.append(el("h2", `Standalone junk candidates (${DATA.junk.length})`));
+  const sec = el("section"), h = el("h3", b.title), cmp = el("button", "Compare", "primary"), row = el("div", "", "row");
+  cmp.onclick = () => openCompare(bi, 0);
+  h.prepend(cmp);
+  let box = null, lastGroup = null;
+  b.photos.forEach((p, pi) => {
+    if (p.group !== lastGroup || p.group === -1) { box = el("div", "", p.group === -1 ? "" : "group"); row.append(box); lastGroup = p.group; }
+    const fig = el("figure"), img = el("img");
+    img.src = src(p); img.loading = "lazy";
+    fig.title = p.note || "";
+    fig.onclick = () => openCompare(bi, pi);
+    fig.append(img, toggleButton(p));
+    if (p.group === -1) fig.append(el("span", p.category, "tag"));
+    (figures[p.uuid] ||= []).push(fig);
+    box.append(fig);
+  });
+  sec.append(h, row);
+  main.append(sec);
+});
+
+// Compare: every photo of a block large on one screen. Click one to see it alone.
+let view = null;   // { block, focus, solo }
+const compare = document.getElementById("compare");
+function openCompare(block, focus) { view = { block, focus, solo: false }; drawCompare(); }
+function cell(p, i) {
+  const c = el("div", "", "cell" + (keep[p.uuid] ? "" : " cull") + (i === view.focus ? " focus" : "")), img = el("img");
+  img.src = src(p);
+  const foot = el("footer"), b = el("button", keep[p.uuid] ? "Keep ✓" : "Cull ✕");
+  b.onclick = e => { e.stopPropagation(); view.focus = i; set([p.uuid], !keep[p.uuid]); };
+  foot.append(el("span", [p.caption, p.note, p.filename].filter(Boolean).join(" · ")), b);
+  c.onclick = () => { view.focus = i; view.solo = !view.solo; drawCompare(); };
+  c.append(img, foot);
+  return c;
+}
+function drawCompare() {
+  const b = blocks[view.block], n = b.photos.length;
+  compare.className = "open" + (view.solo ? " solo" : "");
+  const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+  const grid = document.getElementById("grid");
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  grid.style.gridTemplateRows = `repeat(${Math.ceil(n / cols)}, 1fr)`;
+  grid.replaceChildren(...b.photos.map(cell));
+  document.getElementById("solo").replaceChildren(cell(b.photos[view.focus], view.focus));
+  const culls = b.photos.filter(p => !keep[p.uuid]).length;
+  document.getElementById("where").textContent =
+    `${view.block < firstJunk ? "Moment" : "Junk page"} ${view.block + 1} of ${blocks.length} · ${b.title} · culling ${culls} · ` +
+    `click a photo to see it alone · ←→ move · space keep/cull · N/P next/previous`;
+}
+function go(step) { const next = view.block + step; if (next >= 0 && next < blocks.length) openCompare(next, 0); }
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+document.getElementById("keepall").onclick = () => set(blocks[view.block].photos.map(p => p.uuid), true);
+document.getElementById("close").onclick = () => {
+  const sec = main.querySelectorAll("section")[view.block];
+  view = null; compare.className = "";
+  sec.scrollIntoView({ block: "center" });
+};
+document.onkeydown = e => {
+  if (!view) return;
+  const n = blocks[view.block].photos.length;
+  if (e.key === "Escape") view.solo ? (view.solo = false, drawCompare()) : document.getElementById("close").onclick();
+  else if (e.key === "ArrowRight") { view.focus = (view.focus + 1) % n; drawCompare(); }
+  else if (e.key === "ArrowLeft") { view.focus = (view.focus + n - 1) % n; drawCompare(); }
+  else if (e.key === "Enter") { view.solo = !view.solo; drawCompare(); }
+  else if (e.key === " ") { e.preventDefault(); const p = blocks[view.block].photos[view.focus]; set([p.uuid], !keep[p.uuid]); }
+  else if (e.key === "n" || e.key === "N") go(1);
+  else if (e.key === "p" || e.key === "P") go(-1);
+};
+
+document.getElementById("export").onclick = () => {
+  const cull = Object.keys(keep).filter(u => !keep[u]);
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ run: DATA.run, cull }, null, 1)], { type: "application/json" }));
+  a.download = `decisions-${DATA.run}.json`;
+  a.click();
+};
+paint();
+</script>
