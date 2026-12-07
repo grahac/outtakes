@@ -1,5 +1,8 @@
 # Outtakes
 
+> [!WARNING]
+> **This is alpha software. Use it at your own risk.** It has only been tested on one Mac, and things may break or change. Back up your Photos library first, and check that the saved copies open before you delete anything.
+
 Clean up your Apple Photos library on a Mac. Outtakes finds the videos taking up the most space, the twenty near-identical shots where you only need one, and the screenshots, blurry photos and pocket shots. You decide what goes.
 
 **Outtakes never deletes anything from Photos.** It saves a copy of each original, checks the copy's size, and only then adds the item to an album called "Cull review". You delete from there yourself.
